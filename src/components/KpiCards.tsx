@@ -37,7 +37,7 @@ export function KpiCards({ employees }: KpiCardsProps) {
       {kpis.map((kpi) => (
         <div
           key={kpi.label}
-          className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm"
+          className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md"
         >
           <div
             className="mb-2 h-1 w-8 rounded-full"
@@ -46,7 +46,7 @@ export function KpiCards({ employees }: KpiCardsProps) {
           <p className="text-[11px] font-medium leading-tight text-slate-500">
             {kpi.label}
           </p>
-          <p className="mt-1 text-lg font-semibold text-[#1F2A37] tabular-nums">
+          <p className="mt-1 text-lg font-semibold tabular-nums text-[#1F2A37] lg:text-xl">
             {kpi.value}
           </p>
         </div>

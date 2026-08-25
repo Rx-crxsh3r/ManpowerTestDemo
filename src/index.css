@@ -49,3 +49,15 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
+
+/* Recharts makes bars/sectors keyboard-focusable for accessibility, which
+   otherwise leaves the browser's default thick black SVG focus ring after a
+   mouse click. Keep a clean ring for real keyboard navigation only. */
+.recharts-wrapper *:focus {
+  outline: none;
+}
+
+.recharts-wrapper *:focus-visible {
+  outline: 2px solid #1f4e79;
+  outline-offset: 2px;
+}

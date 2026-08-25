@@ -22,13 +22,34 @@ const FIELDS: { key: keyof FilterState; label: string }[] = [
 ];
 
 export function FilterRow({ filters, options, onChange, onReset }: FilterRowProps) {
-  const isFiltered = Object.values(filters).some((v) => v !== "All");
+  const activeCount = Object.values(filters).filter((v) => v !== "All").length;
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+            Filters
+          </h2>
+          {activeCount > 0 ? (
+            <span className="rounded-full bg-[#1F4E79]/10 px-2 py-0.5 text-[11px] font-semibold text-[#1F4E79]">
+              {activeCount} active
+            </span>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={onReset}
+          disabled={activeCount === 0}
+          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Reset filters
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {FIELDS.map((field) => (
-          <div key={field.key} className="min-w-[150px] flex-1">
+          <div key={field.key}>
             <label className="mb-1 block text-xs font-medium text-slate-500">
               {field.label}
             </label>
@@ -46,15 +67,6 @@ export function FilterRow({ filters, options, onChange, onReset }: FilterRowProp
             </select>
           </div>
         ))}
-
-        <button
-          type="button"
-          onClick={onReset}
-          disabled={!isFiltered}
-          className="mb-[1px] rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Reset filters
-        </button>
       </div>
     </div>
   );
