@@ -1,46 +1,45 @@
 import { useRef, useState, type DragEvent } from "react";
-import type { Employee, ValidationResult } from "../types";
-import { parseSpreadsheetFile } from "../utils/parseFile";
-import { validateSheet } from "../utils/validation";
+import { api, ApiError } from "../api";
+import { IT_SUPPORT_CONTACT } from "../config";
+import type { AuthUser, UploadResult } from "../types";
 
-interface AddDataModalProps {
+interface UploadModalProps {
+  user: AuthUser;
   onClose: () => void;
-  onAccept: (rows: Employee[]) => void;
+  /** Called after a file is accepted so the dashboard can reload its data. */
+  onUploaded: () => void;
 }
 
-type Stage = "idle" | "parsing" | "error" | "result";
+type Stage = "idle" | "uploading" | "error" | "result";
 
-export function AddDataModal({ onClose, onAccept }: AddDataModalProps) {
+export function UploadModal({ user, onClose, onUploaded }: UploadModalProps) {
   const [stage, setStage] = useState<Stage>("idle");
   const [isDragging, setIsDragging] = useState(false);
   const [fileName, setFileName] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
-  const [result, setResult] = useState<ValidationResult | null>(null);
+  const [result, setResult] = useState<UploadResult | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [appended, setAppended] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function handleFile(file: File) {
     setFileName(file.name);
-    setStage("parsing");
+    setStage("uploading");
     setErrorMessage("");
     try {
-      const sheet = await parseSpreadsheetFile(file);
-      if (sheet.header.length === 0) {
-        setErrorMessage("That file appears to be empty. Please choose a file with a header row and at least one data row.");
-        setStage("error");
-        return;
-      }
-      const validation = validateSheet(sheet);
-      setResult(validation);
-      setStage("result");
+      const uploaded = await api.upload(file);
+      setResult(uploaded);
       setDetailsOpen(false);
-      if (validation.accepted.length > 0) {
-        onAccept(validation.accepted);
-        setAppended(true);
-      }
-    } catch {
-      setErrorMessage("Couldn't read that file. Please upload a valid .xlsx or .csv file.");
+      setStage("result");
+      if (uploaded.status === "ACCEPTED") onUploaded();
+    } catch (err) {
+      // 4xx messages (wrong file type, too large) are actionable by the user;
+      // anything else is a server or network problem for IT.
+      const actionable = err instanceof ApiError && err.status >= 400 && err.status < 500;
+      setErrorMessage(
+        actionable
+          ? err.message
+          : `Something went wrong while uploading. Please reach out to ${IT_SUPPORT_CONTACT}.`,
+      );
       setStage("error");
     }
   }
@@ -56,14 +55,14 @@ export function AddDataModal({ onClose, onAccept }: AddDataModalProps) {
     setStage("idle");
     setFileName("");
     setResult(null);
-    setAppended(false);
+    if (inputRef.current) inputRef.current.value = "";
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <h2 className="text-base font-semibold text-[#1F2A37]">Add data</h2>
+          <h2 className="text-base font-semibold text-[#1F2A37]">Upload data</h2>
           <button
             type="button"
             onClick={onClose}
@@ -77,12 +76,24 @@ export function AddDataModal({ onClose, onAccept }: AddDataModalProps) {
         <div className="px-5 py-5">
           {stage === "idle" || stage === "error" ? (
             <>
-              <p className="mb-3 text-sm text-slate-500">
-                Upload a .xlsx or .csv file matching the 15-column Employee Data
-                schema. Rows with minor formatting issues (typos, casing,
-                whitespace) are auto-corrected; rows missing required data are
-                flagged.
-              </p>
+              <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm">
+                <p className="font-medium text-[#1F2A37]">1. Download the template</p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Fill in the Employee Data sheet without changing its columns.
+                  {user.departmentName
+                    ? ` Only rows for ${user.departmentName} can be uploaded.`
+                    : null}
+                </p>
+                <a
+                  href={api.templateUrl}
+                  download
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#1F4E79]/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#1F4E79] transition hover:bg-[#1F4E79]/5"
+                >
+                  &#8595; Download template (.xlsx)
+                </a>
+              </div>
+
+              <p className="mb-2 text-sm font-medium text-[#1F2A37]">2. Upload the completed file</p>
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -115,6 +126,9 @@ export function AddDataModal({ onClose, onAccept }: AddDataModalProps) {
                   }}
                 />
               </div>
+              <p className="mt-2 text-xs text-slate-400">
+                If any row has a problem, the whole file is rejected and nothing is saved.
+              </p>
               {stage === "error" ? (
                 <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-[#C0504D]">
                   {errorMessage}
@@ -123,18 +137,16 @@ export function AddDataModal({ onClose, onAccept }: AddDataModalProps) {
             </>
           ) : null}
 
-          {stage === "parsing" ? (
+          {stage === "uploading" ? (
             <div className="flex flex-col items-center justify-center py-12">
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-[#1F4E79]" />
-              <p className="mt-3 text-sm text-slate-500">Validating {fileName}&hellip;</p>
+              <p className="mt-3 text-sm text-slate-500">Processing {fileName}&hellip;</p>
             </div>
           ) : null}
 
           {stage === "result" && result ? (
             <ResultSummary
-              fileName={fileName}
               result={result}
-              appended={appended}
               detailsOpen={detailsOpen}
               onToggleDetails={() => setDetailsOpen((v) => !v)}
               onUploadAnother={resetToIdle}
@@ -148,72 +160,70 @@ export function AddDataModal({ onClose, onAccept }: AddDataModalProps) {
 }
 
 function ResultSummary({
-  fileName,
   result,
-  appended,
   detailsOpen,
   onToggleDetails,
   onUploadAnother,
   onDone,
 }: {
-  fileName: string;
-  result: ValidationResult;
-  appended: boolean;
+  result: UploadResult;
   detailsOpen: boolean;
   onToggleDetails: () => void;
   onUploadAnother: () => void;
   onDone: () => void;
 }) {
-  const acceptedCount = result.accepted.length;
-  const rejectedCount = result.rejected.length;
-  const allPassed = rejectedCount === 0 && acceptedCount > 0;
-  const allFailed = acceptedCount === 0;
-
-  const bannerClass = allFailed
-    ? "bg-red-50 text-[#C0504D] border-red-100"
-    : allPassed
-      ? "bg-green-50 text-[#5c7a2c] border-green-100"
-      : "bg-amber-50 text-[#8a5a10] border-amber-100";
+  const accepted = result.status === "ACCEPTED";
+  const rejectedRows = result.status === "REJECTED" ? result.rejected : [];
 
   return (
     <div>
-      <p className="mb-3 truncate text-xs text-slate-400">{fileName}</p>
+      <p className="mb-3 truncate text-xs text-slate-400">{result.fileName}</p>
 
-      <div className={`rounded-lg border px-3 py-3 text-sm ${bannerClass}`}>
-        {allFailed ? (
-          <p className="font-medium">
-            No rows could be added. All {rejectedCount} row
-            {rejectedCount === 1 ? "" : "s"} were rejected due to missing or
-            corrupted data.
-          </p>
-        ) : allPassed ? (
-          <p className="font-medium">{acceptedCount} rows added successfully.</p>
+      <div
+        className={`rounded-lg border px-3 py-3 text-sm ${
+          accepted
+            ? "border-green-100 bg-green-50 text-[#5c7a2c]"
+            : "border-red-100 bg-red-50 text-[#C0504D]"
+        }`}
+      >
+        {result.status === "ACCEPTED" ? (
+          <>
+            <p className="font-medium">
+              {result.rowsProcessed} record{result.rowsProcessed === 1 ? "" : "s"} processed and
+              saved.
+            </p>
+            {result.correctedCount > 0 ? (
+              <p className="mt-1 text-xs opacity-80">
+                {result.correctedCount} row{result.correctedCount === 1 ? "" : "s"} had letter
+                casing tidied (e.g. "active" saved as "Active").
+              </p>
+            ) : null}
+          </>
+        ) : result.fileError ? (
+          <p className="font-medium">File rejected, nothing was saved. {result.fileError}</p>
         ) : (
           <p className="font-medium">
-            {acceptedCount} row{acceptedCount === 1 ? "" : "s"} added.{" "}
-            {rejectedCount} line{rejectedCount === 1 ? "" : "s"}{" "}
-            {rejectedCount === 1 ? "was" : "were"} not accepted due to missing
-            or corrupted data:{" "}
+            File rejected, nothing was saved. {rejectedRows.length} line
+            {rejectedRows.length === 1 ? " has" : "s have"} missing or invalid data:{" "}
             <button
               type="button"
               onClick={onToggleDetails}
               className="font-semibold underline decoration-dotted underline-offset-2"
             >
-              Lines {result.rejected.map((r) => r.line).join(", ")}
+              Lines {rejectedRows.map((r) => r.line).join(", ")}
             </button>
           </p>
         )}
 
-        {result.correctedCount > 0 ? (
-          <p className="mt-1 text-xs opacity-80">
-            {result.correctedCount} accepted row
-            {result.correctedCount === 1 ? "" : "s"} had minor values
-            auto-corrected (casing, whitespace, or small typos).
+        {!accepted ? (
+          <p className="mt-2 text-xs opacity-90">
+            Please fix the file and upload it again. If you need help, reach out to{" "}
+            {IT_SUPPORT_CONTACT}.
           </p>
         ) : null}
       </div>
 
-      {rejectedCount > 0 && (detailsOpen || allFailed) ? (
+      {rejectedRows.length > 0 && detailsOpen ? (
         <div className="mt-3 max-h-56 overflow-y-auto rounded-lg border border-slate-200">
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 bg-slate-50 text-slate-500">
@@ -223,7 +233,7 @@ function ResultSummary({
               </tr>
             </thead>
             <tbody>
-              {result.rejected.map((r) => (
+              {rejectedRows.map((r) => (
                 <tr key={r.line} className="border-t border-slate-100">
                   <td className="px-3 py-2 font-medium text-[#1F2A37]">{r.line}</td>
                   <td className="px-3 py-2 text-slate-500">{r.reason}</td>
@@ -232,7 +242,7 @@ function ResultSummary({
             </tbody>
           </table>
         </div>
-      ) : rejectedCount > 0 && !allFailed ? (
+      ) : rejectedRows.length > 0 ? (
         <button
           type="button"
           onClick={onToggleDetails}
@@ -240,12 +250,6 @@ function ResultSummary({
         >
           Show details
         </button>
-      ) : null}
-
-      {appended ? (
-        <p className="mt-3 text-xs text-slate-400">
-          Accepted rows have been added to the dashboard.
-        </p>
       ) : null}
 
       <div className="mt-4 flex justify-end gap-2">

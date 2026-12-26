@@ -1,73 +1,117 @@
-import { useState } from "react";
-import { Login } from "./components/Login";
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError } from "./api";
 import { Dashboard } from "./components/Dashboard";
-import { SEED_DATA } from "./data/seedData";
-import type { Employee } from "./types";
+import { Header } from "./components/Header";
+import { Login } from "./components/Login";
+import { SettingsPage } from "./components/settings/SettingsPage";
+import { UploadModal } from "./components/UploadModal";
+import type { AuthUser, Employee } from "./types";
 
-const LOGIN_KEY = "cepco_logged_in";
-const DATA_KEY = "cepco_employee_data";
+type View = "dashboard" | "settings";
 
-function loadLoggedIn(): boolean {
-  try {
-    return sessionStorage.getItem(LOGIN_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function loadEmployees(): Employee[] {
-  try {
-    const raw = sessionStorage.getItem(DATA_KEY);
-    if (raw) return JSON.parse(raw) as Employee[];
-  } catch {
-    // fall through to seed data
-  }
-  return SEED_DATA;
-}
-
-function persistEmployees(employees: Employee[]) {
-  try {
-    sessionStorage.setItem(DATA_KEY, JSON.stringify(employees));
-  } catch {
-    // sessionStorage unavailable (e.g. private browsing quota) - demo continues in-memory
-  }
+function viewFromHash(): View {
+  return window.location.hash === "#/settings" ? "settings" : "dashboard";
 }
 
 export default function App() {
-  const [loggedIn, setLoggedIn] = useState(loadLoggedIn);
-  const [employees, setEmployees] = useState<Employee[]>(loadEmployees);
+  // undefined = still checking the session, null = signed out.
+  const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
+  const [view, setView] = useState<View>(viewFromHash);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [uploadOpen, setUploadOpen] = useState(false);
 
-  function handleLogin() {
-    setLoggedIn(true);
+  useEffect(() => {
+    const onHashChange = () => setView(viewFromHash());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const loadEmployees = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
     try {
-      sessionStorage.setItem(LOGIN_KEY, "true");
-    } catch {
-      // ignore
+      setEmployees((await api.employees()).employees);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setUser(null);
+        return;
+      }
+      setLoadError("Could not load the dashboard data. Please try again.");
+    } finally {
+      setLoading(false);
     }
+  }, []);
+
+  const startSession = useCallback(
+    (signedIn: AuthUser) => {
+      setUser(signedIn);
+      loadEmployees();
+    },
+    [loadEmployees],
+  );
+
+  useEffect(() => {
+    api
+      .me()
+      .then(({ user }) => startSession(user))
+      .catch(() => setUser(null));
+  }, [startSession]);
+
+  function navigate(next: View) {
+    window.location.hash = next === "settings" ? "#/settings" : "";
+    setView(next);
   }
 
-  function handleLogout() {
-    setLoggedIn(false);
+  async function handleLogout() {
     try {
-      sessionStorage.removeItem(LOGIN_KEY);
+      await api.logout();
     } catch {
-      // ignore
+      // Already signed out on the server; continue to the login screen.
     }
+    setUser(null);
+    setEmployees([]);
+    navigate("dashboard");
   }
 
-  function handleAddRows(rows: Employee[]) {
-    setEmployees((prev) => {
-      const next = [...prev, ...rows];
-      persistEmployees(next);
-      return next;
-    });
+  if (user === undefined) {
+    return <div className="min-h-screen bg-[#f4f6f8]" />;
   }
 
-  if (!loggedIn) {
-    return <Login onLogin={handleLogin} />;
+  if (!user) {
+    return <Login onLogin={startSession} />;
   }
+
+  const isAdmin = user.access === "ADMIN";
+  const canUpload = isAdmin || user.access === "UPLOAD";
+  const showSettings = isAdmin && view === "settings";
 
   return (
-    <Dashboard employees={employees} onAddRows={handleAddRows} onLogout={handleLogout} />
+    <div className="min-h-screen bg-[#f4f6f8]">
+      <Header
+        user={user}
+        onUpload={canUpload ? () => setUploadOpen(true) : undefined}
+        onOpenSettings={isAdmin ? () => navigate("settings") : undefined}
+        onGoHome={() => navigate("dashboard")}
+        onLogout={handleLogout}
+      />
+
+      {showSettings ? (
+        <SettingsPage user={user} onBack={() => navigate("dashboard")} />
+      ) : (
+        <Dashboard
+          employees={employees}
+          loading={loading}
+          loadError={loadError}
+          canUpload={canUpload}
+          onRetry={loadEmployees}
+        />
+      )}
+
+      {uploadOpen ? (
+        <UploadModal user={user} onClose={() => setUploadOpen(false)} onUploaded={loadEmployees} />
+      ) : null}
+    </div>
   );
 }

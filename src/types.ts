@@ -28,24 +28,6 @@ export interface Employee {
   contractType: string;
 }
 
-export const EMPLOYEE_COLUMNS = [
-  "Employee Name",
-  "Employee #",
-  "Location",
-  "Mobile Number",
-  "Email Address",
-  "Project Status",
-  "Project Phase",
-  "Nationality",
-  "C1/C2/C5 Holder",
-  "Grade",
-  "Basic Salary",
-  "Mobile Allowance",
-  "Car Allowance",
-  "Department",
-  "Contract Type",
-] as const;
-
 export interface FilterState {
   location: string;
   nationality: string;
@@ -67,8 +49,79 @@ export interface RowError {
   reason: string;
 }
 
-export interface ValidationResult {
-  accepted: Employee[];
-  rejected: RowError[];
-  correctedCount: number;
+export type Access = "ADMIN" | "UPLOAD" | "VIEWONLY";
+
+export const ACCESS_LEVELS: Access[] = ["ADMIN", "UPLOAD", "VIEWONLY"];
+
+export const ACCESS_LABELS: Record<Access, string> = {
+  ADMIN: "Admin",
+  UPLOAD: "Upload",
+  VIEWONLY: "View only",
+};
+
+export interface AuthUser {
+  id: number;
+  name: string;
+  email: string;
+  access: Access;
+  departmentId: number | null;
+  /** null for admins, who see all departments. */
+  departmentName: string | null;
+}
+
+export interface Department {
+  id: number;
+  name: string;
+}
+
+export interface ManagedUser extends AuthUser {
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserInput {
+  name: string;
+  email: string;
+  access: Access;
+  departmentId: number | null;
+}
+
+export type UploadResult =
+  | {
+      status: "ACCEPTED";
+      uploadId: number;
+      fileName: string;
+      rowsProcessed: number;
+      correctedCount: number;
+    }
+  | {
+      status: "REJECTED";
+      uploadId: number;
+      fileName: string;
+      /** File-level problem, e.g. missing columns. */
+      fileError: string | null;
+      rowsProcessed: 0;
+      validRows: number;
+      rejected: RowError[];
+    };
+
+export interface UploadLog {
+  id: number;
+  uploadedByName: string;
+  uploadedByEmail: string;
+  departmentName: string | null;
+  fileName: string;
+  fileSize: number;
+  status: "ACCEPTED" | "REJECTED";
+  rowsProcessed: number;
+  errors: RowError[];
+  uploadedAt: string;
+}
+
+export interface ActivityEntry {
+  id: number;
+  userEmail: string | null;
+  action: string;
+  details: Record<string, unknown>;
+  createdAt: string;
 }

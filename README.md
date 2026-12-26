@@ -1,37 +1,57 @@
 # CEPCO Manpower Dashboard (Web)
 
-A self-contained, client-side mockup of the CEPCO manpower Power BI report,
-built for a live internal pitch comparing a Power BI report to a bespoke web
-dashboard.
-
-Runs entirely in the browser: no backend, no database, no real
-authentication. The working dataset and login state persist to
-`sessionStorage` so a page refresh doesn't lose an in-progress demo.
+Frontend for the CEPCO Operational Excellence manpower dashboard, replacing
+the Power BI report. Data, sign-in and user management come from the
+**manpowerserver** API (Node/Express + PostgreSQL) in
+`../backend manpower`.
 
 ## Stack
 
 - React + TypeScript + Vite
 - Tailwind CSS v4
 - Recharts (charts)
-- SheetJS / `xlsx` (client-side .xlsx/.csv parsing)
 
 ## Running locally
+
+1. Start the API first (see `../backend manpower/README.md`). It listens on
+   http://localhost:4000.
+2. Then:
 
 ```bash
 npm install
 npm run dev
 ```
 
-Then open the printed local URL (typically http://localhost:5173) and sign
-in with the demo credential shown on the login screen (`admin` / `demo1234`).
+Open the printed URL (typically http://localhost:5173) and sign in with a
+work email, e.g. `amr.h@cepco-sa.com` (admin), password `abcd1234`.
 
-## Notes
+The Vite dev server proxies `/api` to `http://localhost:4000`. Set
+`API_URL` to point it elsewhere. In production, serve the built `dist/`
+and the API from the same domain, with `/api` routed to the API.
 
-- This is a pitch mockup, not a production system. Login is a hardcoded
-  client-side check; there is no server, no real user management, and no
-  data persistence beyond the current browser session.
-- Uploading a .xlsx/.csv file on the dashboard (the "+" button) validates
-  each row against the 15-column Employee Data schema, auto-corrects minor
-  formatting issues (typos, casing, whitespace) in categorical fields, and
-  rejects rows with genuinely missing or invalid data, with a per-line
-  reason shown in the upload summary.
+Optional: set `VITE_IT_SUPPORT_CONTACT` (e.g. an email or extension) to
+change who users are told to contact when an upload fails. It defaults to
+"IT Support".
+
+## Features
+
+- **Sign-in** with work email and password. Sessions use an httpOnly cookie
+  (8 hours).
+- **Dashboard**: KPIs, charts and filters. Admins see all departments;
+  everyone else sees only their own.
+- **Upload** (orange icon, UPLOAD and ADMIN users): download the template,
+  fill it in and upload it. The server validates the whole file. Success
+  shows the number of records processed. If any line is invalid, the whole
+  file is rejected and each bad line is listed with its reason, along with a
+  pointer to IT Support.
+- **Profile** (top right): user icon with the department name under it;
+  the menu shows name, email and access, plus Sign out.
+- **Settings** (gear icon, ADMIN only):
+  - Users: Department, Name, Email ID, Access (Admin / Upload / View only).
+    Add, edit, delete, or reset a password to the default.
+  - Upload logs: every upload attempt, who made it and when, with the
+    original file available for download.
+  - Activity log: sign-ins, uploads and user changes.
+
+Project decisions and open questions are recorded in
+[`project-notes/DECISIONS.md`](project-notes/DECISIONS.md).

@@ -1,24 +1,27 @@
 import { useState, type FormEvent } from "react";
-
-const DEMO_USERNAME = "admin";
-const DEMO_PASSWORD = "demo1234";
+import { api, ApiError } from "../api";
+import type { AuthUser } from "../types";
 
 interface LoginProps {
-  onLogin: () => void;
+  onLogin: (user: AuthUser) => void;
 }
 
 export function Login({ onLogin }: LoginProps) {
-  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (username === DEMO_USERNAME && password === DEMO_PASSWORD) {
-      setError("");
-      onLogin();
-    } else {
-      setError("Incorrect username or password. Please try again.");
+    setSubmitting(true);
+    setError("");
+    try {
+      const { user } = await api.login(email, password);
+      onLogin(user);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Sign in failed. Please try again.");
+      setSubmitting(false);
     }
   }
 
@@ -43,19 +46,20 @@ export function Login({ onLogin }: LoginProps) {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label
-                htmlFor="username"
+                htmlFor="email"
                 className="mb-1 block text-sm font-medium text-slate-700"
               >
-                Username
+                Work email
               </label>
               <input
-                id="username"
-                type="text"
+                id="email"
+                type="email"
                 autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-[#1F2A37] outline-none transition focus:border-[#1F4E79] focus:ring-2 focus:ring-[#1F4E79]/20"
-                placeholder="Enter username"
+                placeholder="name@cepco-sa.com"
               />
             </div>
 
@@ -70,6 +74,7 @@ export function Login({ onLogin }: LoginProps) {
                 id="password"
                 type="password"
                 autoComplete="current-password"
+                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-[#1F2A37] outline-none transition focus:border-[#1F4E79] focus:ring-2 focus:ring-[#1F4E79]/20"
@@ -85,20 +90,17 @@ export function Login({ onLogin }: LoginProps) {
 
             <button
               type="submit"
-              className="w-full rounded-lg bg-[#1F4E79] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#163a5a] active:scale-[0.99]"
+              disabled={submitting}
+              className="w-full rounded-lg bg-[#1F4E79] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#163a5a] active:scale-[0.99] disabled:opacity-60"
             >
-              Sign in
+              {submitting ? "Signing in…" : "Sign in"}
             </button>
           </form>
 
           <p className="mt-5 text-center text-xs text-slate-400">
-            Demo login: admin / demo1234
+            Forgot your password? Contact your administrator.
           </p>
         </div>
-        <p className="mt-4 text-center text-xs text-slate-400">
-          Internal pitch mockup &middot; client-side demo only, no backend
-          authentication
-        </p>
       </div>
     </div>
   );

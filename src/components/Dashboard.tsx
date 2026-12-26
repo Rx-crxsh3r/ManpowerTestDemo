@@ -1,25 +1,24 @@
 import { useMemo, useState } from "react";
-import { Header } from "./Header";
 import { FilterRow } from "./FilterRow";
 import { KpiCards } from "./KpiCards";
 import { ChartsGrid } from "./ChartsGrid";
-import { AddDataModal } from "./AddDataModal";
 import type { Employee, FilterState } from "../types";
 import { DEFAULT_FILTERS } from "../types";
 
 interface DashboardProps {
   employees: Employee[];
-  onAddRows: (rows: Employee[]) => void;
-  onLogout: () => void;
+  loading: boolean;
+  loadError: string;
+  canUpload: boolean;
+  onRetry: () => void;
 }
 
 function uniqueSorted(values: string[]): string[] {
   return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b));
 }
 
-export function Dashboard({ employees, onAddRows, onLogout }: DashboardProps) {
+export function Dashboard({ employees, loading, loadError, canUpload, onRetry }: DashboardProps) {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const [modalOpen, setModalOpen] = useState(false);
 
   const options = useMemo(
     () => ({
@@ -47,31 +46,57 @@ export function Dashboard({ employees, onAddRows, onLogout }: DashboardProps) {
     setFilters((prev) => ({ ...prev, [key]: value }));
   }
 
-  return (
-    <div className="min-h-screen bg-[#f4f6f8]">
-      <Header onAddData={() => setModalOpen(true)} onLogout={onLogout} />
-
-      <main className="mx-auto max-w-[1400px] space-y-4 px-4 py-5 sm:px-6">
-        <FilterRow
-          filters={filters}
-          options={options}
-          onChange={handleFilterChange}
-          onReset={() => setFilters(DEFAULT_FILTERS)}
-        />
-
-        <KpiCards employees={filtered} />
-
-        <ChartsGrid employees={filtered} />
-
-        <p className="pb-2 text-center text-xs text-slate-400">
-          Showing {filtered.length} of {employees.length} employees &middot;
-          client-side demo data, not connected to a live HR system
-        </p>
+  if (loading || loadError || employees.length === 0) {
+    return (
+      <main className="mx-auto max-w-[1400px] px-4 py-16 sm:px-6">
+        <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white px-6 py-10 text-center shadow-sm">
+          {loading ? (
+            <>
+              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-[#1F4E79]" />
+              <p className="mt-3 text-sm text-slate-500">Loading data&hellip;</p>
+            </>
+          ) : loadError ? (
+            <>
+              <p className="text-sm font-medium text-[#C0504D]">{loadError}</p>
+              <button
+                type="button"
+                onClick={onRetry}
+                className="mt-4 rounded-lg bg-[#1F4E79] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#163a5a]"
+              >
+                Try again
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-[#1F2A37]">No data yet</p>
+              <p className="mt-1 text-sm text-slate-500">
+                {canUpload
+                  ? "Use the orange upload button at the top right to add your data."
+                  : "Data will appear here once it has been uploaded for your department."}
+              </p>
+            </>
+          )}
+        </div>
       </main>
+    );
+  }
 
-      {modalOpen ? (
-        <AddDataModal onClose={() => setModalOpen(false)} onAccept={onAddRows} />
-      ) : null}
-    </div>
+  return (
+    <main className="mx-auto max-w-[1400px] space-y-4 px-4 py-5 sm:px-6">
+      <FilterRow
+        filters={filters}
+        options={options}
+        onChange={handleFilterChange}
+        onReset={() => setFilters(DEFAULT_FILTERS)}
+      />
+
+      <KpiCards employees={filtered} />
+
+      <ChartsGrid employees={filtered} />
+
+      <p className="pb-2 text-center text-xs text-slate-400">
+        Showing {filtered.length} of {employees.length} employees
+      </p>
+    </main>
   );
 }
