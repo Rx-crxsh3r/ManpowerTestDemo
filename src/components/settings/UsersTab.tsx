@@ -1,161 +1,150 @@
-import { useEffect, useState } from "react";
-import { api, ApiError } from "../../api";
-import { ACCESS_LABELS, type Access, type AuthUser, type Department, type ManagedUser } from "../../types";
+import { useCallback, useState } from "react";
+import { api } from "../../api";
+import { useLoad } from "../../hooks/useLoad";
+import { ACCESS_LABELS, type AuthUser, type ManagedUser } from "../../types";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { PlusIcon } from "../ui/Icons";
+import { Toast } from "../ui/Toast";
+import { DataTable } from "./DataTable";
 import { UserFormModal } from "./UserFormModal";
 
-const ACCESS_BADGE: Record<Access, string> = {
-  ADMIN: "bg-[#1F4E79]/10 text-[#1F4E79]",
-  UPLOAD: "bg-[#F79646]/15 text-[#9a4f12]",
-  VIEWONLY: "bg-slate-100 text-slate-600",
+type Popup = { kind: "add" } | { kind: "edit" | "reset" | "delete"; user: ManagedUser };
+
+const loadUsers = async () => {
+  const [{ users }, { departments }] = await Promise.all([api.users(), api.departments()]);
+  return { users, departments };
 };
 
+const linkClass = "min-h-11 font-semibold underline-offset-4 hover:underline";
+
 export function UsersTab({ currentUser }: { currentUser: AuthUser }) {
-  const [users, setUsers] = useState<ManagedUser[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [editing, setEditing] = useState<ManagedUser | "new" | null>(null);
+  const { data, error, reload } = useLoad(loadUsers);
+  const [search, setSearch] = useState("");
+  const [popup, setPopup] = useState<Popup | null>(null);
+  const [toast, setToast] = useState("");
+  const closeToast = useCallback(() => setToast(""), []);
+  const closePopup = () => setPopup(null);
 
-  const [reloadKey, setReloadKey] = useState(0);
-  const reload = () => setReloadKey((k) => k + 1);
+  const term = search.trim().toLowerCase();
+  const users = data?.users.filter((u) =>
+    [u.name, u.email, u.departmentName ?? "All departments"].some((v) => v.toLowerCase().includes(term)),
+  );
 
-  useEffect(() => {
-    Promise.all([api.users(), api.departments()])
-      .then(([u, d]) => {
-        setUsers(u.users);
-        setDepartments(d.departments);
-      })
-      .catch((err) =>
-        setMessage({ kind: "error", text: err instanceof ApiError ? err.message : "Could not load users." }),
-      )
-      .finally(() => setLoading(false));
-  }, [reloadKey]);
-
-  async function runAction(action: () => Promise<unknown>, success: string) {
-    setMessage(null);
-    try {
-      await action();
-      setMessage({ kind: "ok", text: success });
-      reload();
-    } catch (err) {
-      setMessage({ kind: "error", text: err instanceof ApiError ? err.message : "Something went wrong." });
-    }
-  }
-
-  function handleDelete(user: ManagedUser) {
-    if (!window.confirm(`Delete ${user.name} (${user.email})? They will no longer be able to sign in.`)) return;
-    runAction(() => api.deleteUser(user.id), `${user.name} was deleted.`);
-  }
-
-  function handleResetPassword(user: ManagedUser) {
-    if (!window.confirm(`Reset the password for ${user.name} to the default password?`)) return;
-    runAction(() => api.resetPassword(user.id), `${user.name}'s password was reset to the default.`);
+  function finish(message: string) {
+    setPopup(null);
+    setToast(message);
+    reload();
   }
 
   return (
-    <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-500">
-          {users.length} user{users.length === 1 ? "" : "s"}
-        </p>
-        <button
-          type="button"
-          onClick={() => setEditing("new")}
-          className="rounded-lg bg-[#1F4E79] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#163a5a]"
-        >
-          + Add user
+    <>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:justify-between">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search users"
+          placeholder="Search by name, email or department"
+          className="field sm:max-w-sm"
+        />
+        <button type="button" onClick={() => setPopup({ kind: "add" })} disabled={!data} className="btn btn-primary">
+          <PlusIcon />
+          Add user
         </button>
       </div>
 
-      {message ? (
-        <p
-          className={`mb-3 rounded-md px-3 py-2 text-sm ${
-            message.kind === "ok" ? "bg-green-50 text-[#5c7a2c]" : "bg-red-50 text-[#C0504D]"
-          }`}
-        >
-          {message.text}
-        </p>
-      ) : null}
+      <DataTable
+        headers={["Name", "Department", "Access", "Actions"]}
+        loading={!users}
+        error={error}
+        empty={users?.length === 0 ? "No users found." : null}
+      >
+        {users?.map((u) => (
+          <tr key={u.id}>
+            <td>
+              <span className="block font-semibold">
+                {u.name}
+                {u.id === currentUser.id ? <span className="font-normal text-muted"> (you)</span> : null}
+              </span>
+              <span className="block text-muted">{u.email}</span>
+            </td>
+            <td data-label="Department">{u.departmentName ?? "All departments"}</td>
+            <td data-label="Access">{ACCESS_LABELS[u.access]}</td>
+            <td>
+              <div className="flex flex-wrap gap-x-6">
+                <button
+                  type="button"
+                  aria-label={`Edit ${u.name}`}
+                  onClick={() => setPopup({ kind: "edit", user: u })}
+                  className={`${linkClass} text-brand-dark`}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Reset password for ${u.name}`}
+                  onClick={() => setPopup({ kind: "reset", user: u })}
+                  className={`${linkClass} text-brand-dark`}
+                >
+                  Reset password
+                </button>
+                {u.id !== currentUser.id ? (
+                  <button
+                    type="button"
+                    aria-label={`Delete ${u.name}`}
+                    onClick={() => setPopup({ kind: "delete", user: u })}
+                    className={`${linkClass} text-danger`}
+                  >
+                    Delete
+                  </button>
+                ) : null}
+              </div>
+            </td>
+          </tr>
+        ))}
+      </DataTable>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500">
-            <tr>
-              <th className="px-4 py-2.5 font-medium">Department</th>
-              <th className="px-4 py-2.5 font-medium">Name</th>
-              <th className="px-4 py-2.5 font-medium">Email ID</th>
-              <th className="px-4 py-2.5 font-medium">Access</th>
-              <th className="px-4 py-2.5 text-right font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                  Loading&hellip;
-                </td>
-              </tr>
-            ) : (
-              users.map((u) => (
-                <tr key={u.id} className="border-t border-slate-100">
-                  <td className="px-4 py-2.5 text-slate-600">{u.departmentName ?? "All departments"}</td>
-                  <td className="px-4 py-2.5 font-medium text-[#1F2A37]">
-                    {u.name}
-                    {u.id === currentUser.id ? (
-                      <span className="ml-1.5 text-xs font-normal text-slate-400">(you)</span>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-2.5 text-slate-600">{u.email}</td>
-                  <td className="px-4 py-2.5">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ACCESS_BADGE[u.access]}`}>
-                      {ACCESS_LABELS[u.access]}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => setEditing(u)}
-                      className="rounded px-2 py-1 text-xs font-medium text-[#1F4E79] hover:bg-[#1F4E79]/5"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleResetPassword(u)}
-                      className="rounded px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
-                    >
-                      Reset password
-                    </button>
-                    {u.id !== currentUser.id ? (
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(u)}
-                        className="rounded px-2 py-1 text-xs font-medium text-[#C0504D] hover:bg-red-50"
-                      >
-                        Delete
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {editing ? (
+      {data && (popup?.kind === "add" || popup?.kind === "edit") ? (
         <UserFormModal
-          user={editing === "new" ? undefined : editing}
-          departments={departments}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            const wasNew = editing === "new";
-            setEditing(null);
-            setMessage({ kind: "ok", text: wasNew ? "User added." : "User updated." });
-            reload();
-          }}
+          user={popup.kind === "edit" ? popup.user : undefined}
+          departments={data.departments}
+          onClose={closePopup}
+          onSaved={(name) => finish(popup.kind === "edit" ? `${name} was updated.` : `${name} was added.`)}
         />
       ) : null}
-    </div>
+
+      {popup?.kind === "reset" ? (
+        <ConfirmDialog
+          title="Reset password?"
+          confirmLabel="Reset password"
+          onClose={closePopup}
+          onConfirm={async () => {
+            await api.resetPassword(popup.user.id);
+            finish(`${popup.user.name}'s password was reset.`);
+          }}
+        >
+          <strong className="font-semibold">{popup.user.name}</strong> will need to sign in with the default
+          password. Please share it with them directly.
+        </ConfirmDialog>
+      ) : null}
+
+      {popup?.kind === "delete" ? (
+        <ConfirmDialog
+          title="Delete user?"
+          confirmLabel="Delete user"
+          danger
+          onClose={closePopup}
+          onConfirm={async () => {
+            await api.deleteUser(popup.user.id);
+            finish(`${popup.user.name} was deleted.`);
+          }}
+        >
+          <strong className="font-semibold">{popup.user.name}</strong> ({popup.user.email}) will no longer be able
+          to sign in. Files they uploaded are kept.
+        </ConfirmDialog>
+      ) : null}
+
+      {toast ? <Toast message={toast} onClose={closeToast} /> : null}
+    </>
   );
 }

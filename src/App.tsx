@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, onSessionExpired } from "./api";
 import { Dashboard } from "./components/Dashboard";
 import { Header } from "./components/Header";
+import { HelpDialog } from "./components/HelpDialog";
 import { Login } from "./components/Login";
 import { SettingsPage } from "./components/settings/SettingsPage";
 import { UploadModal } from "./components/UploadModal";
@@ -16,17 +17,33 @@ function viewFromHash(): View {
 export default function App() {
   // undefined = still checking the session, null = signed out.
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
+  const [loginMessage, setLoginMessage] = useState("");
   const [view, setView] = useState<View>(viewFromHash);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [popup, setPopup] = useState<"upload" | "help" | null>(null);
 
   useEffect(() => {
-    const onHashChange = () => setView(viewFromHash());
+    const onHashChange = () => {
+      setView(viewFromHash());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+
+  const endSession = useCallback((message: string) => {
+    setLoginMessage(message);
+    setUser(null);
+    setEmployees([]);
+    setPopup(null);
+    window.location.hash = "";
+  }, []);
+
+  useEffect(() => {
+    onSessionExpired(() => endSession("Your session has ended. Please sign in again."));
+  }, [endSession]);
 
   const loadEmployees = useCallback(async () => {
     setLoading(true);
@@ -34,11 +51,8 @@ export default function App() {
     try {
       setEmployees((await api.employees()).employees);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setUser(null);
-        return;
-      }
-      setLoadError("Could not load the dashboard data. Please try again.");
+      if (err instanceof ApiError && err.status === 401) return;
+      setLoadError("Please check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -61,57 +75,54 @@ export default function App() {
 
   function navigate(next: View) {
     window.location.hash = next === "settings" ? "#/settings" : "";
-    setView(next);
   }
 
   async function handleLogout() {
     try {
       await api.logout();
-    } catch {
-      // Already signed out on the server; continue to the login screen.
+    } catch (err) {
+      // A 401 means the session had already ended, so signing out is complete.
+      if (!(err instanceof ApiError && err.status === 401)) {
+        endSession("We could not reach the server to sign you out. Close the browser if this is a shared computer.");
+        return;
+      }
     }
-    setUser(null);
-    setEmployees([]);
-    navigate("dashboard");
+    endSession("");
   }
 
-  if (user === undefined) {
-    return <div className="min-h-screen bg-[#f4f6f8]" />;
-  }
-
-  if (!user) {
-    return <Login onLogin={startSession} />;
-  }
+  if (user === undefined) return null;
+  if (!user) return <Login message={loginMessage} onLogin={startSession} />;
 
   const isAdmin = user.access === "ADMIN";
-  const canUpload = isAdmin || user.access === "UPLOAD";
-  const showSettings = isAdmin && view === "settings";
+  const openUpload = isAdmin || user.access === "UPLOAD" ? () => setPopup("upload") : undefined;
 
   return (
-    <div className="min-h-screen bg-[#f4f6f8]">
+    <>
       <Header
         user={user}
-        onUpload={canUpload ? () => setUploadOpen(true) : undefined}
+        onUpload={openUpload}
         onOpenSettings={isAdmin ? () => navigate("settings") : undefined}
+        onOpenHelp={() => setPopup("help")}
         onGoHome={() => navigate("dashboard")}
         onLogout={handleLogout}
       />
 
-      {showSettings ? (
+      {isAdmin && view === "settings" ? (
         <SettingsPage user={user} onBack={() => navigate("dashboard")} />
       ) : (
         <Dashboard
           employees={employees}
           loading={loading}
           loadError={loadError}
-          canUpload={canUpload}
+          onUpload={openUpload}
           onRetry={loadEmployees}
         />
       )}
 
-      {uploadOpen ? (
-        <UploadModal user={user} onClose={() => setUploadOpen(false)} onUploaded={loadEmployees} />
+      {popup === "upload" ? (
+        <UploadModal user={user} onClose={() => setPopup(null)} onUploaded={loadEmployees} />
       ) : null}
-    </div>
+      {popup === "help" ? <HelpDialog canUpload={!!openUpload} onClose={() => setPopup(null)} /> : null}
+    </>
   );
 }

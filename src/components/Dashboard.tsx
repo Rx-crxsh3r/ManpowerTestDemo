@@ -1,79 +1,77 @@
 import { useMemo, useState } from "react";
-import { FilterRow } from "./FilterRow";
-import { KpiCards } from "./KpiCards";
-import { ChartsGrid } from "./ChartsGrid";
-import type { Employee, FilterState } from "../types";
-import { DEFAULT_FILTERS } from "../types";
+import { DEFAULT_FILTERS, type Employee, type FilterKey, type FilterState } from "../types";
+import { plural } from "../utils/format";
+import { applyFilters, chartData, countBy, FILTER_FIELDS } from "../utils/workforce";
+import { BarChart } from "./charts/BarChart";
+import { ChartCard } from "./charts/ChartCard";
+import { ColumnChart } from "./charts/ColumnChart";
+import { DonutChart } from "./charts/DonutChart";
+import { FilterFields } from "./FilterFields";
+import { FilterSummary } from "./FilterSummary";
+import { KpiCards, type KpiId } from "./KpiCards";
+import { KpiDialog } from "./KpiDialog";
+import { Dialog } from "./ui/Dialog";
+import { UploadIcon } from "./ui/Icons";
+import { Spinner } from "./ui/Spinner";
+
+const STATUS_COLORS = ["#1972a5", "#c9791a"];
+// Checked for colour-blind separation in this order.
+const NATIONALITY_COLORS = ["#0f5c9c", "#46a6dc", "#0a8567", "#7a6fc4", "#c9791a", "#8fa3b0"];
 
 interface DashboardProps {
   employees: Employee[];
   loading: boolean;
   loadError: string;
-  canUpload: boolean;
+  /** Omitted for users who cannot upload. */
+  onUpload?: () => void;
   onRetry: () => void;
 }
 
-function uniqueSorted(values: string[]): string[] {
-  return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b));
-}
-
-export function Dashboard({ employees, loading, loadError, canUpload, onRetry }: DashboardProps) {
+export function Dashboard({ employees, loading, loadError, onUpload, onRetry }: DashboardProps) {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [openKpi, setOpenKpi] = useState<KpiId | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const options = useMemo(
-    () => ({
-      location: uniqueSorted(employees.map((e) => e.location)),
-      nationality: uniqueSorted(employees.map((e) => e.nationality)),
-      projectStatus: uniqueSorted(employees.map((e) => e.projectStatus)),
-      projectPhase: uniqueSorted(employees.map((e) => e.projectPhase)),
-      department: uniqueSorted(employees.map((e) => e.department)),
-    }),
+    () =>
+      Object.fromEntries(
+        FILTER_FIELDS.map(({ key }) => [key, countBy(employees, key).map((d) => d.name)]),
+      ) as Record<FilterKey, string[]>,
     [employees],
   );
+  const filtered = useMemo(() => applyFilters(employees, filters), [employees, filters]);
 
-  const filtered = useMemo(() => {
-    return employees.filter((e) => {
-      if (filters.location !== "All" && e.location !== filters.location) return false;
-      if (filters.nationality !== "All" && e.nationality !== filters.nationality) return false;
-      if (filters.projectStatus !== "All" && e.projectStatus !== filters.projectStatus) return false;
-      if (filters.projectPhase !== "All" && e.projectPhase !== filters.projectPhase) return false;
-      if (filters.department !== "All" && e.department !== filters.department) return false;
-      return true;
-    });
-  }, [employees, filters]);
+  const setFilter = (key: FilterKey, value: string) => setFilters((prev) => ({ ...prev, [key]: value }));
+  const clearFilters = () => setFilters(DEFAULT_FILTERS);
 
-  function handleFilterChange(key: keyof FilterState, value: string) {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-  }
-
-  if (loading || loadError || employees.length === 0) {
+  if (employees.length === 0) {
     return (
-      <main className="mx-auto max-w-[1400px] px-4 py-16 sm:px-6">
-        <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white px-6 py-10 text-center shadow-sm">
+      <main className="mx-auto max-w-xl px-4 py-12">
+        <div className="card animate-rise px-6 py-10 text-center">
           {loading ? (
-            <>
-              <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-[#1F4E79]" />
-              <p className="mt-3 text-sm text-slate-500">Loading data&hellip;</p>
-            </>
+            <Spinner label="Loading employee data…" />
           ) : loadError ? (
             <>
-              <p className="text-sm font-medium text-[#C0504D]">{loadError}</p>
-              <button
-                type="button"
-                onClick={onRetry}
-                className="mt-4 rounded-lg bg-[#1F4E79] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#163a5a]"
-              >
+              <h1 className="text-xl font-semibold text-brand-deep">Data did not load</h1>
+              <p className="mt-2 text-muted">{loadError}</p>
+              <button type="button" onClick={onRetry} className="btn btn-primary mt-6">
                 Try again
               </button>
             </>
           ) : (
             <>
-              <p className="text-sm font-semibold text-[#1F2A37]">No data yet</p>
-              <p className="mt-1 text-sm text-slate-500">
-                {canUpload
-                  ? "Use the orange upload button at the top right to add your data."
-                  : "Data will appear here once it has been uploaded for your department."}
+              <h1 className="text-xl font-semibold text-brand-deep">No employee data yet</h1>
+              <p className="mt-2 text-muted">
+                {onUpload
+                  ? "Upload your completed template to see the dashboard."
+                  : "Your department's data will appear here once it has been uploaded."}
               </p>
+              {onUpload ? (
+                <button type="button" onClick={onUpload} className="btn btn-primary mt-6">
+                  <UploadIcon />
+                  Upload data
+                </button>
+              ) : null}
             </>
           )}
         </div>
@@ -81,22 +79,86 @@ export function Dashboard({ employees, loading, loadError, canUpload, onRetry }:
     );
   }
 
+  const chart = (key: FilterKey) => ({
+    data: chartData(employees, filters, key),
+    selected: filters[key],
+    onSelect: (name: string) => setFilter(key, filters[key] === name ? "All" : name),
+  });
+
   return (
-    <main className="mx-auto max-w-[1400px] space-y-4 px-4 py-5 sm:px-6">
-      <FilterRow
+    <main className="mx-auto max-w-[1400px] px-4 pt-5 pb-10 sm:px-6">
+      <h1 className="sr-only">Manpower dashboard</h1>
+
+      <section aria-label="Filters" className="card mb-2 hidden grid-cols-3 gap-4 p-5 md:grid xl:grid-cols-6">
+        <FilterFields filters={filters} options={options} onChange={setFilter} />
+      </section>
+
+      <FilterSummary
         filters={filters}
-        options={options}
-        onChange={handleFilterChange}
-        onReset={() => setFilters(DEFAULT_FILTERS)}
+        shown={filtered.length}
+        total={employees.length}
+        onRemove={(key) => setFilter(key, "All")}
+        onClear={clearFilters}
+        onOpenFilters={() => setFiltersOpen(true)}
       />
 
-      <KpiCards employees={filtered} />
+      <section aria-label="Key figures" className="mt-2">
+        <KpiCards employees={filtered} onOpen={setOpenKpi} />
+      </section>
 
-      <ChartsGrid employees={filtered} />
+      <section aria-labelledby="charts-title" className="mt-8">
+        <div className="mb-4 flex flex-wrap items-baseline gap-x-4">
+          <h2 id="charts-title" className="text-2xl font-semibold text-brand-deep">
+            Headcount
+          </h2>
+          <p className="text-muted">Select any item to filter the page. Select it again to undo.</p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <ChartCard title="By location" index={0}>
+            <BarChart {...chart("location")} />
+          </ChartCard>
+          <ChartCard title="By project status" index={1}>
+            <DonutChart {...chart("projectStatus")} colors={STATUS_COLORS} />
+          </ChartCard>
+          <ChartCard title="By project phase" index={2}>
+            <BarChart {...chart("projectPhase")} />
+          </ChartCard>
+          <ChartCard title="By department" index={3}>
+            <BarChart {...chart("department")} />
+          </ChartCard>
+          <ChartCard title="By nationality" index={4}>
+            <DonutChart {...chart("nationality")} colors={NATIONALITY_COLORS} />
+          </ChartCard>
+          <ChartCard title="By grade" index={5}>
+            <ColumnChart {...chart("grade")} />
+          </ChartCard>
+        </div>
+      </section>
 
-      <p className="pb-2 text-center text-xs text-slate-400">
-        Showing {filtered.length} of {employees.length} employees
-      </p>
+      {openKpi ? (
+        <KpiDialog id={openKpi} employees={filtered} onFilter={setFilter} onClose={() => setOpenKpi(null)} />
+      ) : null}
+
+      {filtersOpen ? (
+        <Dialog
+          title="Filters"
+          onClose={() => setFiltersOpen(false)}
+          footer={
+            <>
+              <button type="button" className="btn btn-secondary" onClick={clearFilters}>
+                Clear all
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setFiltersOpen(false)}>
+                Show {plural(filtered.length, "employee")}
+              </button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <FilterFields filters={filters} options={options} onChange={setFilter} />
+          </div>
+        </Dialog>
+      ) : null}
     </main>
   );
 }

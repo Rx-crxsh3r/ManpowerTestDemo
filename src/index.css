@@ -1,63 +1,308 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Figtree";
+  src: url("./assets/fonts/figtree-latin.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
 @theme {
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-sans: "Figtree", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
 
-  --color-brand-navy: #1f4e79;
-  --color-brand-navy-dark: #163a5a;
-  --color-brand-navy-light: #2a6499;
-  --color-brand-red: #c0504d;
-  --color-brand-green: #9bbb59;
-  --color-brand-purple: #8064a2;
-  --color-brand-teal: #4bacc6;
-  --color-brand-orange: #f79646;
-  --color-ink: #1f2a37;
+  --color-brand: #1972a5;
+  --color-brand-dark: #125a84;
+  --color-brand-deep: #0c4366;
+  --color-brand-soft: #e6f2f9;
+  --color-brand-pale: #b5d5e8;
+  --color-page: #f3f8fb;
+  --color-line: #d3e2ec;
+  --color-ink: #16303f;
+  --color-muted: #4c6474;
+  --color-amber: #c9791a;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdeeed;
+  --color-ok: #17693f;
+  --color-ok-soft: #e7f5ed;
+
+  --shadow-card: 0 1px 2px rgb(12 67 102 / 0.05), 0 4px 14px rgb(12 67 102 / 0.05);
+  --shadow-lift: 0 6px 22px rgb(12 67 102 / 0.14);
+  --ease-soft: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --animate-rise: rise 420ms var(--ease-soft) backwards;
+  --animate-grow-x: grow-x 700ms var(--ease-soft) backwards;
+  --animate-grow-y: grow-y 700ms var(--ease-soft) backwards;
 }
 
-html,
-body,
-#root {
-  height: 100%;
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
 
-body {
-  margin: 0;
-  background: #f4f6f8;
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
 }
 
-* {
-  box-sizing: border-box;
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
 }
 
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
 
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
+@layer base {
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  html:has(dialog[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+@layer components {
+  .btn {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 0.625rem;
+    padding: 0.5rem 1.125rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background-color 160ms,
+      border-color 160ms,
+      transform 160ms;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .btn:disabled {
+    opacity: 0.55;
+  }
+
+  .btn-primary {
+    background: var(--color-brand);
+    color: white;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-brand-dark);
+  }
+
+  .btn-secondary {
+    border-color: var(--color-line);
+    background: white;
+    color: var(--color-brand-dark);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--color-brand);
+    background: var(--color-brand-soft);
+  }
+
+  .btn-danger {
+    background: var(--color-danger);
+    color: white;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: #8f1d17;
+  }
+
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid #9db6c5;
+    border-radius: 0.625rem;
+    background-color: white;
+    padding: 0.5rem 0.75rem;
+    color: var(--color-ink);
+    transition: border-color 160ms;
+  }
+
+  .field:hover {
+    border-color: var(--color-brand);
+  }
+
+  .field:focus {
+    border-color: var(--color-brand);
+    outline: 3px solid rgb(25 114 165 / 0.25);
+    outline-offset: 0;
+  }
+
+  .field::placeholder {
+    color: #6b8290;
+  }
+
+  select.field {
+    appearance: none;
+    padding-right: 2.25rem;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%231972a5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.6rem center;
+    background-repeat: no-repeat;
+    background-size: 1.2rem;
+  }
+
+  .card {
+    border: 1px solid var(--color-line);
+    border-radius: 0.875rem;
+    background: white;
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Bottom sheet on phones, centred window from 640px. */
+  .popup {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 92dvh;
+    margin: 0;
+    flex-direction: column;
+    border-radius: 1.125rem 1.125rem 0 0;
+    background: white;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-lift);
+    animation: sheet-up 280ms var(--ease-soft);
+  }
+
+  .popup[open] {
+    display: flex;
+  }
+
+  .popup::backdrop {
+    background: rgb(9 45 69 / 0.5);
+    animation: fade 200ms;
+  }
+
+  @media (min-width: 640px) {
+    .popup {
+      inset: 0;
+      width: calc(100% - 3rem);
+      max-width: var(--popup-width, 32rem);
+      height: fit-content;
+      max-height: 88dvh;
+      margin: auto;
+      border-radius: 1.125rem;
+      animation: rise 240ms var(--ease-soft);
+    }
+  }
+
+  .table {
+    width: 100%;
+    text-align: left;
+  }
+
+  .table th {
+    padding: 0.75rem 1rem;
+    background: var(--color-brand-soft);
+    color: var(--color-brand-deep);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .table td {
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--color-line);
+    vertical-align: middle;
+  }
+
+  .table tbody tr:hover {
+    background: #f8fbfd;
+  }
+
+  /* On phones each row becomes a card, labelled from data-label. */
+  @media (max-width: 767px) {
+    .table,
+    .table tbody,
+    .table tr,
+    .table td {
+      display: block;
+    }
+
+    .table thead {
+      display: none;
+    }
+
+    .table tr {
+      padding: 0.875rem 1rem;
+      border-top: 1px solid var(--color-line);
+    }
+
+    .table tr:first-child {
+      border-top: 0;
+    }
+
+    .table td {
+      padding: 0.1875rem 0;
+      border: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .table td[data-label] {
+      display: grid;
+      grid-template-columns: 7rem minmax(0, 1fr);
+      gap: 0.75rem;
+    }
+
+    .table td[data-label]::before {
+      content: attr(data-label);
+      color: var(--color-muted);
+      font-weight: 400;
+    }
+  }
 }
 
-/* Recharts makes bars/sectors keyboard-focusable for accessibility, which
-   otherwise leaves the browser's default thick black SVG focus ring after a
-   mouse click. Keep a clean ring for real keyboard navigation only. */
-.recharts-wrapper *:focus {
-  outline: none;
-}
-
-.recharts-wrapper *:focus-visible {
-  outline: 2px solid #1f4e79;
-  outline-offset: 2px;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
 }

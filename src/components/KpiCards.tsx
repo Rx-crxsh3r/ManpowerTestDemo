@@ -1,56 +1,119 @@
+import type { ReactNode } from "react";
+import { useCountUp } from "../hooks/useCountUp";
 import type { Employee } from "../types";
-import { formatNumber, formatSAR } from "../utils/format";
+import { formatNumber, formatSAR, formatShare } from "../utils/format";
+import { countBy, sumSalary } from "../utils/workforce";
+import { ChevronIcon } from "./ui/Icons";
+
+export type KpiId =
+  | "total"
+  | "active"
+  | "notActive"
+  | "nationalities"
+  | "locations"
+  | "holders"
+  | "totalSalary"
+  | "averageSalary";
 
 interface KpiCardsProps {
   employees: Employee[];
+  onOpen: (id: KpiId) => void;
 }
 
-interface Kpi {
-  label: string;
-  value: string;
-  accent: string;
+function mostCommon(employees: Employee[], key: "nationality" | "location"): string {
+  const [first, second] = countBy(employees, key);
+  return first && first.value !== second?.value ? `Most: ${first.name}` : "See breakdown";
 }
 
-export function KpiCards({ employees }: KpiCardsProps) {
+export function KpiCards({ employees, onOpen }: KpiCardsProps) {
   const total = employees.length;
   const active = employees.filter((e) => e.projectStatus === "Active").length;
-  const notActive = total - active;
-  const nationalities = new Set(employees.map((e) => e.nationality)).size;
-  const locations = new Set(employees.map((e) => e.location)).size;
   const holders = employees.filter((e) => e.c1c2c5Holder === "Yes").length;
-  const totalSalary = employees.reduce((sum, e) => sum + e.basicSalary, 0);
-  const avgSalary = total > 0 ? Math.round(totalSalary / total) : 0;
+  const salary = sumSalary(employees);
+  const share = (n: number) => `${formatShare(n, total)} of total`;
 
-  const kpis: Kpi[] = [
-    { label: "Total Employees", value: formatNumber(total), accent: "#1F4E79" },
-    { label: "Active", value: formatNumber(active), accent: "#9BBB59" },
-    { label: "Not Active", value: formatNumber(notActive), accent: "#C0504D" },
-    { label: "Nationalities Shown", value: formatNumber(nationalities), accent: "#8064A2" },
-    { label: "Locations Shown", value: formatNumber(locations), accent: "#4BACC6" },
-    { label: "C1/C2/C5 Holders", value: formatNumber(holders), accent: "#F79646" },
-    { label: "Total Basic Salary", value: formatSAR(totalSalary), accent: "#1F4E79" },
-    { label: "Avg Basic Salary", value: formatSAR(avgSalary), accent: "#4BACC6" },
+  const kpis: { id: KpiId; label: string; value: number; note: string; money?: boolean; mark?: ReactNode }[] = [
+    { id: "total", label: "Total employees", value: total, note: "View the list" },
+    { id: "active", label: "Active", value: active, note: share(active), mark: <Dot className="bg-brand" /> },
+    {
+      id: "notActive",
+      label: "Not active",
+      value: total - active,
+      note: share(total - active),
+      mark: <Dot className="bg-amber" />,
+    },
+    {
+      id: "nationalities",
+      label: "Nationalities",
+      value: countBy(employees, "nationality").length,
+      note: mostCommon(employees, "nationality"),
+    },
+    {
+      id: "locations",
+      label: "Locations",
+      value: countBy(employees, "location").length,
+      note: mostCommon(employees, "location"),
+    },
+    { id: "holders", label: "C1/C2/C5 holders", value: holders, note: share(holders) },
+    { id: "totalSalary", label: "Total basic salary", value: salary, note: "Excludes allowances", money: true },
+    {
+      id: "averageSalary",
+      label: "Average basic salary",
+      value: total ? Math.round(salary / total) : 0,
+      note: "Per employee",
+      money: true,
+    },
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
-      {kpis.map((kpi) => (
-        <div
-          key={kpi.label}
-          className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md"
-        >
-          <div
-            className="mb-2 h-1 w-8 rounded-full"
-            style={{ backgroundColor: kpi.accent }}
-          />
-          <p className="text-[11px] font-medium leading-tight text-slate-500">
-            {kpi.label}
-          </p>
-          <p className="mt-1 text-lg font-semibold tabular-nums text-[#1F2A37] lg:text-xl">
-            {kpi.value}
-          </p>
-        </div>
-      ))}
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      {kpis.map((kpi, i) => {
+        const lead = kpi.id === "total";
+        return (
+          <button
+            key={kpi.id}
+            type="button"
+            onClick={() => onOpen(kpi.id)}
+            style={{ animationDelay: `${i * 40}ms` }}
+            className={`group flex animate-rise flex-col rounded-[0.875rem] border p-4 text-left shadow-card transition-[box-shadow,border-color,background-color] duration-200 hover:shadow-lift sm:p-5 ${
+              lead
+                ? "border-brand-deep bg-brand-deep text-white hover:bg-brand-dark"
+                : "border-line bg-white hover:border-brand"
+            }`}
+          >
+            <span className="flex items-start gap-2 leading-tight font-medium">
+              {kpi.mark}
+              {kpi.label}
+            </span>
+            <span
+              className={`pt-2 font-semibold tabular-nums ${lead ? "" : "text-brand-deep"} ${
+                kpi.money ? "text-xl min-[400px]:text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"
+              }`}
+            >
+              <CountUp value={kpi.value} money={kpi.money} />
+            </span>
+            <span
+              className={`mt-auto flex items-end pt-1 justify-between gap-2 text-[0.9375rem] leading-snug ${
+                lead ? "text-white/90" : "text-muted"
+              }`}
+            >
+              {kpi.note}
+              <span className="transition-transform duration-200 group-hover:translate-x-1">
+                <ChevronIcon size={18} />
+              </span>
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
+}
+
+function Dot({ className }: { className: string }) {
+  return <span className={`mt-1 size-3 shrink-0 rounded-full ${className}`} />;
+}
+
+function CountUp({ value, money }: { value: number; money?: boolean }) {
+  const shown = useCountUp(value);
+  return money ? formatSAR(shown) : formatNumber(shown);
 }

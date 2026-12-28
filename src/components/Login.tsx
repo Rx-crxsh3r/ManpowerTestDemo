@@ -1,16 +1,22 @@
 import { useState, type FormEvent } from "react";
-import { api, ApiError } from "../api";
+import { api, errorMessage } from "../api";
 import type { AuthUser } from "../types";
+import { Dialog } from "./ui/Dialog";
+import { Notice } from "./ui/Notice";
 
 interface LoginProps {
+  /** Shown above the form, for example after a session ends. */
+  message?: string;
   onLogin: (user: AuthUser) => void;
 }
 
-export function Login({ onLogin }: LoginProps) {
+export function Login({ message, onLogin }: LoginProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState(message ?? "");
   const [submitting, setSubmitting] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -20,35 +26,26 @@ export function Login({ onLogin }: LoginProps) {
       const { user } = await api.login(email, password);
       onLogin(user);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Sign in failed. Please try again.");
+      setError(errorMessage(err, "Sign in failed. Please try again."));
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#f4f6f8] to-[#e7ecf1] px-4">
-      <div className="w-full max-w-sm">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-lg">
-          <div className="mb-6 flex flex-col items-center text-center">
-            <img
-              src="/cepco-logo.jpg"
-              alt="CEPCO"
-              className="mb-3 h-14 w-14 rounded-xl object-contain shadow-sm ring-1 ring-slate-200"
-            />
-            <h1 className="text-lg font-semibold text-[#1F2A37]">
-              CEPCO Manpower Dashboard
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Sign in to view the workforce dashboard
-            </p>
-          </div>
+    <main className="grid min-h-dvh grid-rows-[11rem_1fr] bg-white lg:grid-cols-[1.15fr_1fr] lg:grid-rows-1">
+      <div className="relative overflow-hidden bg-brand-deep">
+        <img src="/site.jpg" alt="" className="absolute inset-0 size-full object-cover object-[50%_70%]" />
+      </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="flex items-start justify-center px-5 py-8 sm:px-10 lg:items-center">
+        <div className="w-full max-w-md animate-rise">
+          <img src="/cepco-logo.svg" alt="CEPCO" className="h-24 w-auto lg:h-28" />
+          <h1 className="mt-6 text-3xl font-semibold text-brand-deep sm:text-4xl">Manpower Dashboard</h1>
+          <p className="mt-2 text-lg text-muted">Sign in with your work email.</p>
+
+          <form onSubmit={handleSubmit} className="mt-7 space-y-5">
             <div>
-              <label
-                htmlFor="email"
-                className="mb-1 block text-sm font-medium text-slate-700"
-              >
+              <label htmlFor="email" className="mb-1.5 block font-medium">
                 Work email
               </label>
               <input
@@ -58,50 +55,67 @@ export function Login({ onLogin }: LoginProps) {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-[#1F2A37] outline-none transition focus:border-[#1F4E79] focus:ring-2 focus:ring-[#1F4E79]/20"
+                className="field"
                 placeholder="name@cepco-sa.com"
               />
             </div>
 
             <div>
-              <label
-                htmlFor="password"
-                className="mb-1 block text-sm font-medium text-slate-700"
-              >
+              <label htmlFor="password" className="mb-1.5 block font-medium">
                 Password
               </label>
-              <input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-[#1F2A37] outline-none transition focus:border-[#1F4E79] focus:ring-2 focus:ring-[#1F4E79]/20"
-                placeholder="Enter password"
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="field pr-18"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 rounded-r-lg px-4 font-semibold text-brand-dark hover:underline"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
             </div>
 
-            {error ? (
-              <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-[#C0504D]">
-                {error}
-              </p>
-            ) : null}
+            {error ? <Notice kind="error">{error}</Notice> : null}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-lg bg-[#1F4E79] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#163a5a] active:scale-[0.99] disabled:opacity-60"
-            >
+            <button type="submit" disabled={submitting} className="btn btn-primary min-h-12 w-full text-lg">
               {submitting ? "Signing in…" : "Sign in"}
             </button>
           </form>
 
-          <p className="mt-5 text-center text-xs text-slate-400">
-            Forgot your password? Contact your administrator.
-          </p>
+          <button
+            type="button"
+            onClick={() => setForgotOpen(true)}
+            className="mt-3 min-h-11 font-semibold text-brand-dark underline-offset-4 hover:underline"
+          >
+            Forgot your password?
+          </button>
         </div>
       </div>
-    </div>
+
+      {forgotOpen ? (
+        <Dialog
+          title="Forgot your password?"
+          width="28rem"
+          onClose={() => setForgotOpen(false)}
+          footer={
+            <button type="button" className="btn btn-primary" onClick={() => setForgotOpen(false)}>
+              OK
+            </button>
+          }
+        >
+          <p>Contact your dashboard administrator. They can reset your password so you can sign in again.</p>
+        </Dialog>
+      ) : null}
+    </main>
   );
 }

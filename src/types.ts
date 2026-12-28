@@ -34,7 +34,10 @@ export interface FilterState {
   projectStatus: string;
   projectPhase: string;
   department: string;
+  grade: string;
 }
+
+export type FilterKey = keyof FilterState;
 
 export const DEFAULT_FILTERS: FilterState = {
   location: "All",
@@ -42,6 +45,7 @@ export const DEFAULT_FILTERS: FilterState = {
   projectStatus: "All",
   projectPhase: "All",
   department: "All",
+  grade: "All",
 };
 
 export interface RowError {

@@ -1,11 +1,5 @@
 export function formatSAR(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "SAR",
-    maximumFractionDigits: 0,
-  })
-    .format(value)
-    .replace("SAR", "SAR ");
+  return `SAR ${formatNumber(Math.round(value))}`;
 }
 
 export function formatNumber(value: number): string {
@@ -28,4 +22,14 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function formatShare(part: number, whole: number): string {
+  if (whole === 0 || part === 0) return "0%";
+  const percent = (part / whole) * 100;
+  return percent < 1 ? "<1%" : `${Math.round(percent)}%`;
+}
+
+export function plural(count: number, noun: string): string {
+  return `${formatNumber(count)} ${noun}${count === 1 ? "" : "s"}`;
 }

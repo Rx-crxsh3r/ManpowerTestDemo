@@ -129,7 +129,7 @@ Status legend:
   processed" on success and "reach out to IT Support" on error. I kept the
   **detailed per-line error list** (line number + reason) as Ahmad asked,
   and added the IT Support message under it. To match the manager's
-  wording exactly later, hide the "Show details" table in
+  wording exactly later, hide the list of rows in
   `src/components/UploadModal.tsx` (`ResultSummary`).
 - **Fuzzy auto-correct**, commented out (Q3).
 - **Forgot password, temp password by email, change password** (Q12–14).

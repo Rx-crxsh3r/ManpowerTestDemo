@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { api, ApiError } from "../../api";
+import { useId, useState, type FormEvent } from "react";
+import { api, errorMessage } from "../../api";
 import {
   ACCESS_LABELS,
   ACCESS_LEVELS,
@@ -7,31 +7,29 @@ import {
   type Department,
   type ManagedUser,
 } from "../../types";
+import { Dialog } from "../ui/Dialog";
+import { Notice } from "../ui/Notice";
 
 interface UserFormModalProps {
   /** Omit to add a new user. */
   user?: ManagedUser;
   departments: Department[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (name: string) => void;
 }
 
 const ACCESS_HELP: Record<Access, string> = {
-  ADMIN: "Uploads for any department, sees all data, manages users and logs.",
-  UPLOAD: "Uploads and views data for their own department.",
-  VIEWONLY: "Views data for their own department.",
+  ADMIN: "Sees and uploads all departments. Manages users.",
+  UPLOAD: "Sees and uploads their own department.",
+  VIEWONLY: "Sees their own department.",
 };
 
-const inputClass =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-[#1F2A37] outline-none transition focus:border-[#1F4E79] focus:ring-2 focus:ring-[#1F4E79]/20";
-
 export function UserFormModal({ user, departments, onClose, onSaved }: UserFormModalProps) {
+  const formId = useId();
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [access, setAccess] = useState<Access>(user?.access ?? "VIEWONLY");
-  const [departmentId, setDepartmentId] = useState<string>(
-    user?.departmentId != null ? String(user.departmentId) : "",
-  );
+  const [departmentId, setDepartmentId] = useState(user?.departmentId?.toString() ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -39,128 +37,100 @@ export function UserFormModal({ user, departments, onClose, onSaved }: UserFormM
     e.preventDefault();
     setSaving(true);
     setError("");
-    const input = {
-      name,
-      email,
-      access,
-      departmentId: departmentId === "" ? null : Number(departmentId),
-    };
+    const input = { name, email, access, departmentId: departmentId ? Number(departmentId) : null };
     try {
       if (user) await api.updateUser(user.id, input);
       else await api.createUser(input);
-      onSaved();
+      onSaved(name.trim());
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not save the user.");
+      setError(errorMessage(err, "Could not save the user. Please try again."));
       setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-      <form
-        onSubmit={handleSubmit}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-xl"
-      >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <h2 className="text-base font-semibold text-[#1F2A37]">
-            {user ? "Edit user" : "Add user"}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
-          >
-            &#10005;
-          </button>
-        </div>
-
-        <div className="space-y-4 px-5 py-5">
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Department</span>
-            <select
-              value={departmentId}
-              onChange={(e) => setDepartmentId(e.target.value)}
-              required={access !== "ADMIN"}
-              className={inputClass}
-            >
-              <option value="">
-                {access === "ADMIN" ? "All departments" : "Select a department"}
-              </option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Name</span>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              className={inputClass}
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Email ID</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              placeholder="name@cepco-sa.com"
-              className={inputClass}
-            />
-          </label>
-
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-700">Access</span>
-            <select
-              value={access}
-              onChange={(e) => setAccess(e.target.value as Access)}
-              className={inputClass}
-            >
-              {ACCESS_LEVELS.map((a) => (
-                <option key={a} value={a}>
-                  {ACCESS_LABELS[a]}
-                </option>
-              ))}
-            </select>
-            <span className="mt-1 block text-xs text-slate-500">{ACCESS_HELP[access]}</span>
-          </label>
-
-          {!user ? (
-            <p className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-500">
-              The new user signs in with the default password. Share it with them directly.
-            </p>
-          ) : null}
-
-          {error ? (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-[#C0504D]">{error}</p>
-          ) : null}
-        </div>
-
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
-          >
+    <Dialog
+      title={user ? "Edit user" : "Add user"}
+      dismissible={!saving}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={saving} className="btn btn-secondary">
             Cancel
           </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-lg bg-[#1F4E79] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#163a5a] disabled:opacity-60"
-          >
-            {saving ? "Saving\u2026" : user ? "Save changes" : "Add user"}
+          <button type="submit" form={formId} disabled={saving} className="btn btn-primary">
+            {saving ? "Saving…" : user ? "Save changes" : "Add user"}
           </button>
-        </div>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-5">
+        {error ? <Notice kind="error">{error}</Notice> : null}
+
+        <label className="block">
+          <span className="mb-1.5 block font-medium">Name</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} required className="field" />
+        </label>
+
+        <label className="block">
+          <span className="mb-1.5 block font-medium">Work email</span>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            placeholder="name@cepco-sa.com"
+            className="field"
+          />
+        </label>
+
+        <fieldset>
+          <legend className="mb-1.5 font-medium">Access</legend>
+          <div className="space-y-2">
+            {ACCESS_LEVELS.map((level) => (
+              <label
+                key={level}
+                className="flex cursor-pointer gap-3 rounded-lg border border-line px-4 py-3 transition-colors hover:border-brand has-checked:border-brand has-checked:bg-brand-soft"
+              >
+                <input
+                  type="radio"
+                  name="access"
+                  checked={access === level}
+                  onChange={() => setAccess(level)}
+                  className="mt-1 size-4 shrink-0 accent-brand"
+                />
+                <span>
+                  <span className="block font-semibold">{ACCESS_LABELS[level]}</span>
+                  <span className="block text-muted">{ACCESS_HELP[level]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <label className="block">
+          <span className="mb-1.5 block font-medium">Department</span>
+          <select
+            value={departmentId}
+            onChange={(e) => setDepartmentId(e.target.value)}
+            required={access !== "ADMIN"}
+            className="field"
+          >
+            <option value="">{access === "ADMIN" ? "All departments" : "Select a department"}</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {!user ? (
+          <p className="text-muted">
+            The new user signs in with the default password. Please share it with them directly.
+          </p>
+        ) : null}
       </form>
-    </div>
+    </Dialog>
   );
 }
